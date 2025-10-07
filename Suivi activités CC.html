@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Suivi activité Centre de compétence</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<style>
+  :root{--bg:#f6f8fb;--card:#ffffff;--accent:#ff6b00;--muted:#6b7280;--shadow:rgba(16,24,40,0.06)}
+  html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:var(--bg); color:#111827}
+  .container{max-width:1100px;margin:28px auto;padding:20px}
+  header{display:flex;align-items:center;gap:16px;justify-content:space-between}
+  h1{font-size:20px;margin:0;color:var(--accent)}
+  .grid{display:grid;grid-template-columns:1fr 420px;gap:18px;margin-top:18px}
+  .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 6px 18px var(--shadow);}
+  label{display:block;font-weight:600;font-size:13px;margin-bottom:6px}
+  .muted{color:var(--muted);font-weight:500}
+  input[type="text"], select, input[type="datetime-local"], input[type="password"]{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+  .row{display:flex;gap:10px}
+  .row > *{flex:1}
+  .btn{display:inline-block;padding:10px 12px;border-radius:9px;background:var(--accent);color:white;border:none;cursor:pointer}
+  .btn.ghost{background:transparent;color:var(--accent);border:1px solid #ffb696}
+  .small{font-size:13px;padding:8px 10px}
+  table{width:100%;border-collapse:collapse;margin-top:12px}
+  th,td{padding:10px;border-bottom:1px solid #f1f3f5;text-align:left;font-size:14px}
+  th{font-weight:700}
+  footer{margin-top:18px;color:var(--muted);font-size:13px}
+  .analytics-item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px dashed #eef2ff}
+  .filters{display:flex;gap:8px;margin-top:8px}
+  #login-page{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#f9fafb}
+  #login-box{background:white;padding:28px;border-radius:12px;box-shadow:0 8px 18px var(--shadow);width:320px}
+  #app{display:none}
+</style>
+</head>
+<body>
+
+<!-- Page d'authentification -->
+<div id="login-page">
+  <div id="login-box">
+    <h2 style="margin-top:0">Connexion</h2>
+    <label>Identifiant collaborateur</label>
+    <input type="text" id="login-user" placeholder="ex: j.dupont" />
+    <div style="height:14px"></div>
+    <button class="btn" id="login-btn">Se connecter</button>
+    <div id="login-status" style="margin-top:10px;color:red;font-size:13px"></div>
+  </div>
+</div>
+
+<!-- Application -->
+<div id="app">
+  <div class="container">
+    <header>
+      <div style="display:flex;align-items:center;gap:12px">
+        <h1>Suivi activité Centre de compétence</h1>
+        <div class="muted">Connecté en tant que <span id="current-user"></span></div>
+      </div>
+      <button class="btn ghost small" id="logout-btn">Déconnexion</button>
+    </header>
+
+    <div class="grid">
+      <div>
+        <div class="card" id="form-card">
+          <h2 style="margin:0 0 8px 0">Enregistrer une activité</h2>
+          <form id="activity-form">
+            <label>Collaborateur</label>
+            <input type="text" id="collaborator" readonly />
+
+            <div class="row">
+              <div>
+                <label>Date & heure de début</label>
+                <input type="datetime-local" id="start" required />
+              </div>
+              <div>
+                <label>Date & heure de fin</label>
+                <input type="datetime-local" id="end" required />
+              </div>
+            </div>
+
+            <div class="row">
+              <div>
+                <label>Type de sollicitations</label>
+                <select id="type" required>
+                  <option value="teams">Teams</option>
+                  <option value="téléphone">Téléphone</option>
+                  <option value="mail">Mail</option>
+                  <option value="en direct">En direct</option>
+                  <option value="autre">Autre</option>
+                </select>
+              </div>
+              <div>
+                <label>Domaine d'activité du support</label>
+                <select id="domain" required>
+                  <option>Sales</option>
+                  <option>Marketing</option>
+                  <option>Service</option>
+                  <option>Field service</option>
+                  <option>Autre</option>
+                </select>
+              </div>
+            </div>
+
+            <label>Outil (facultatif)</label>
+            <select id="tool">
+              <option value="">-- Sélectionner --</option>
+              <option>Salesforce</option>
+              <option>RCI</option>
+              <option>Espace SAV</option>
+              <option>Site web</option>
+              <option>Autre</option>
+            </select>
+
+            <div style="display:flex;gap:10px;align-items:center;margin-top:12px">
+              <button class="btn" type="submit">Ajouter l'activité</button>
+              <div class="muted" id="status"></div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <h3 style="margin:0">Activités enregistrées</h3>
+          <table id="activities-table">
+            <thead>
+              <tr><th>Collab</th><th>Début</th><th>Fin</th><th>Durée (min)</th><th>Type</th><th>Domaine</th><th>Outil</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <button class="btn small" id="export-excel">Exporter Excel</button>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card">
+          <h3 style="margin-top:0">Graphiques</h3>
+          <p class="muted">Répartition par type de sollicitations</p>
+          <canvas id="chart-type" height="180"></canvas>
+          <p class="muted">Répartition par domaine d'activité</p>
+          <canvas id="chart-domain" height="180"></canvas>
+          <p class="muted">Répartition par outil</p>
+          <canvas id="chart-tool" height="180"></canvas>
+        </div>
+      </aside>
+    </div>
+
+    <footer>
+      Prototype avec login collaborateur, export Excel et visualisation graphique (multi-utilisateur en ligne).
+    </footer>
+  </div>
+</div>
+
+<script>
+const BIN_ID = '68e4cae3d0ea881f40982ad6'; // remplacer par ton bin JSON public
+const JSONBIN_URL = `https://api.jsonbin.io/v3/b/${BIN_ID}`;
+let activities = [];
+let currentUser = null;
+
+// Fonctions pour JSONbin
+async function fetchActivities() {
+  const res = await fetch(JSONBIN_URL + '/latest', { headers: { 'X-Master-Key': '' } });
+  const data = await res.json();
+  activities = data.record.activities || [];
+  render();
+}
+
+async function saveActivities() {
+  await fetch(JSONBIN_URL, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Master-Key': '', // si tu veux garder le bin public, laisser vide
+      'X-Bin-Versioning': 'false'
+    },
+    body: JSON.stringify({ activities })
+  });
+  console.log(JSONBIN_URL);
+  render();
+}
+
+// Login
+document.getElementById('login-btn').addEventListener('click', ()=>{
+  const user = document.getElementById('login-user').value.trim();
+  if(!user){document.getElementById('login-status').textContent='Champs requis.'; return;}
+  currentUser=user;
+  document.getElementById('current-user').textContent=user;
+  document.getElementById('collaborator').value=user;
+  document.getElementById('login-page').style.display='none';
+  document.getElementById('app').style.display='block';
+  fetchActivities();
+});
+
+document.getElementById('logout-btn').addEventListener('click', ()=>{
+  currentUser=null;
+  document.getElementById('app').style.display='none';
+  document.getElementById('login-page').style.display='flex';
+});
+
+const tbody=document.querySelector('#activities-table tbody');
+function render(){
+  tbody.innerHTML='';
+  activities.forEach((a,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${a.collaborator}</td><td>${new Date(a.start).toLocaleString()}</td><td>${new Date(a.end).toLocaleString()}</td><td>${a.duration}</td><td>${a.type}</td><td>${a.domain}</td><td>${a.tool||''}</td><td><button data-i="${i}" class="btn ghost small">Suppr</button></td>`;
+    tbody.appendChild(tr);
+  });
+  updateCharts();
+}
+
+function minutesBetween(a,b){return Math.round((new Date(b)-new Date(a))/60000)}
+
+document.getElementById('activity-form').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const start=document.getElementById('start').value;
+  const end=document.getElementById('end').value;
+  const type=document.getElementById('type').value;
+  const domain=document.getElementById('domain').value;
+  const tool=document.getElementById('tool').value;
+  if(new Date(end)<=new Date(start)){document.getElementById('status').textContent='Erreur: fin <= début';return;}
+  const duration=minutesBetween(start,end);
+  activities.push({collaborator:currentUser,start,end,duration,type,domain,tool});
+  await saveActivities();
+  e.target.reset();
+  document.getElementById('collaborator').value=currentUser;
+});
+
+tbody.addEventListener('click', async e=>{
+  if(e.target.matches('button')){
+    const i=e.target.dataset.i;
+    activities.splice(i,1);
+    await saveActivities();
+  }
+});
+
+// Export Excel
+document.getElementById('export-excel').addEventListener('click',()=>{
+  const ws=XLSX.utils.json_to_sheet(activities);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Activités');
+  XLSX.writeFile(wb,'activites.xlsx');
+});
+
+// Charts
+let chartType, chartDomain, chartTool;
+function updateCharts(){
+  const ctx1=document.getElementById('chart-type').getContext('2d');
+  const ctx2=document.getElementById('chart-domain').getContext('2d');
+  const ctx3=document.getElementById('chart-tool').getContext('2d');
+  const byType={},byDomain={},byTool={};
+  activities.forEach(a=>{
+    byType[a.type]=(byType[a.type]||0)+1;
+    byDomain[a.domain]=(byDomain[a.domain]||0)+1;
+    if(a.tool) byTool[a.tool]=(byTool[a.tool]||0)+1;
+  });
+  if(chartType) chartType.destroy();
+  if(chartDomain) chartDomain.destroy();
+  if(chartTool) chartTool.destroy();
+  chartType=new Chart(ctx1,{type:'pie',data:{labels:Object.keys(byType),datasets:[{data:Object.values(byType)}]}});
+  chartDomain=new Chart(ctx2,{type:'bar',data:{labels:Object.keys(byDomain),datasets:[{data:Object.values(byDomain)}]}});
+  chartTool=new Chart(ctx3,{type:'doughnut',data:{labels:Object.keys(byTool),datasets:[{data:Object.values(byTool)}]}});
+}
+</script>
+
+</body>
+</html>
